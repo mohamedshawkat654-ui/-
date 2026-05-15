@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>StarAI Public Chat</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <style>
+        :root {
+            --primary: #0084ff;
+            --glass: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --bg-gradient: linear-gradient(135deg, #050508, #0b0b16, #060914);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+        body { background: var(--bg-gradient); height: 100vh; height: -webkit-fill-available; color: white; overflow: hidden; }
+
+        #app-container { display: flex; height: 100vh; height: -webkit-fill-available; padding: 8px; gap: 8px; flex-direction: column; }
+
+        /* Layout */
+        .main-layout { flex: 1; display: flex; overflow: hidden; flex-direction: column; }
+        #chat-view { flex: 1; background: var(--glass); border: 1px solid var(--glass-border); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+
+        /* شريط علوي مميز مع زرار البروفايل لتغيير الاسم */
+        .chat-titlebar { 
+            height: 65px; 
+            padding: 12px 15px; 
+            border-bottom: 1px solid var(--glass-border); 
+            background: rgba(0,0,0,0.2); 
+            display: flex; 
+            align-items: center; 
+            justify-content: space-between;
+        }
+        .chat-user-info { display: flex; align-items: center; gap: 12px; }
+        .chat-user-info img { width: 40px; height: 40px; border-radius: 50%; }
+        .user-details h4 { font-size: 15px; font-weight: 600; }
+        .user-details small { color: #31a24c; font-size: 11px; }
+
+        .header-profile-btn { position: relative; width: 40px; height: 40px; cursor: pointer; }
+        .header-profile-btn img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid var(--primary); }
+
+        /* منطقة الرسائل الثابتة المحمية */
+        .messages-area { 
+            height: 70vh !important;
+            max-height: 70vh !important;
+            min-height: 70vh !important;
+            overflow-y: auto !important; 
+            padding: 15px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 12px; 
+            -webkit-overflow-scrolling: touch; 
+        }
+        
+        .messages-area::-webkit-scrollbar { width: 4px; }
+        .messages-area::-webkit-scrollbar-track { background: transparent; }
+        .messages-area::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+
+        .msg-row { display: flex; gap: 10px; max-width: 85%; }
+        .msg-row.me { align-self: flex-end; flex-direction: row-reverse; }
+        .msg-row.them { align-self: flex-start; }
+
+        .chat-bubble-avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; align-self: flex-end; }
+        .bubble-content { display: flex; flex-direction: column; }
+        .sender-title-name { font-size: 11px; color: #666; margin-bottom: 2px; padding: 0 4px; }
+
+        .bubble { padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.4; word-break: break-word; }
+        .bubble.me { background: var(--primary); color: white; border-bottom-right-radius: 2px; }
+        .bubble.them { background: rgba(255,255,255,0.06); color: #eee; border-bottom-left-radius: 2px; }
+        .chat-shared-img { max-width: 100%; max-height: 180px; border-radius: 10px; display: block; margin-bottom: 4px; }
+
+        /* رفع صندوق الإدخال والارسال لتفادي أزرار المتصفح والخروج تماماً */
+        .chat-input-container { 
+            margin-top: auto;
+            padding: 15px 15px calc(35px + env(safe-area-inset-bottom)); /* زيادة الارتفاع السفلي للأمان */
+            background: #09090e; 
+            display: flex; 
+            align-items: center; 
+            gap: 12px; 
+            border-top: 1px solid var(--glass-border);
+        }
+        .input-field-wrapper { flex: 1; }
+        .input-field-wrapper input { width: 100%; background: #12121a; border: 1px solid #1f1f2e; padding: 14px 18px; border-radius: 24px; color: white; outline: none; font-size: 14px; }
+        .input-actions i, #send-btn i { font-size: 22px; color: var(--primary); cursor: pointer; }
+        #send-btn { background: none; border: none; display: flex; align-items: center; justify-content: center; }
+
+        /* التكيف الكامل الذكي للموبايل مع الغاء الـ Sidebar */
+        @media (max-width: 600px) {
+            #app-container { padding: 6px; gap: 0; }
+            .messages-area { 
+                height: 68vh !important;
+                max-height: 68vh !important;
+                min-height: 68vh !important;
+            }
+            .chat-input-container { padding: 15px 12px calc(40px + env(safe-area-inset-bottom)); } /* رفع إضافي ممتاز لمتصفح كروم */
+        }
+
+        /* Overlays / Modals */
+        .profile-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 3000; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(8px); padding: 15px; }
+        .profile-card { width: 100%; max-width: 360px; padding: 20px; border-radius: 20px; border: 1px solid var(--glass-border); background: #0b0b12; }
+        .profile-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .profile-header i { cursor: pointer; font-size: 18px; }
+        .profile-edit-body { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        .avatar-edit-wrapper { position: relative; width: 100px; height: 100px; cursor: pointer; }
+        .avatar-edit-wrapper img { width: 100%; height: 100%; border-radius: 50%; border: 2px solid var(--primary); object-fit: cover; }
+        .cam-icon { position: absolute; bottom: 0; right: 0; background: var(--primary); width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+        .input-group { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+        .input-group input { background: #14141f; border: 1px solid #222235; padding: 10px 12px; border-radius: 10px; color: white; outline: none; font-size: 14px; }
+        .save-btn { background: var(--primary); color: white; border: none; padding: 12px; border-radius: 10px; font-weight: bold; width: 100%; cursor: pointer; }
+    </style>
+</head>
+<body class="glass-theme">
+
+    <div id="app-container">
+        <main class="main-layout">
+            <section id="chat-view">
+                <header class="chat-titlebar">
+                    <div class="chat-user-info">
+                        <img id="active-avatar" src="https://cdn-icons-png.flaticon.com/512/3231/3231265.png">
+                        <div class="user-details">
+                            <h4>الدردشة العامة السريعة</h4>
+                            <small id="online-count">نشط الآن...</small>
+                        </div>
+                    </div>
+                    <div class="header-profile-btn" onclick="switchScreen('profile-screen')" title="تعديل اسمك">
+                        <img id="my-avatar" src="https://ui-avatars.com/api/?name=Guest&background=random" alt="Me">
+                    </div>
+                </header>
+                
+                <div id="messages-window" class="messages-area"></div>
+
+                <div class="chat-input-container">
+                    <div class="input-actions">
+                        <i class="fas fa-image" onclick="triggerUpload()"></i>
+                    </div>
+                    <div class="input-field-wrapper">
+                        <input type="text" id="msg-input" placeholder="اكتب رسالة هنا...">
+                    </div>
+                    <button id="send-btn" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="profile-screen" class="profile-overlay" style="display: none;">
+        <div class="profile-card glass">
+            <header class="profile-header">
+                <h3>تعديل هويتك</h3>
+                <i class="fas fa-times" onclick="switchScreen('chat-view')"></i>
+            </header>
+            <div class="profile-edit-body">
+                <div class="avatar-edit-wrapper" onclick="document.getElementById('file-upload').click()">
+                    <img id="edit-preview" src="https://ui-avatars.com/api/?name=Guest">
+                    <div class="cam-icon"><i class="fas fa-camera"></i></div>
+                    <input id="file-upload" type="file" hidden accept="image/*" onchange="handleImageSelect(event)">
+                </div>
+                <div class="input-group">
+                    <label>اسمك في الشات:</label>
+                    <input type="text" id="edit-name" placeholder="اكتب اسمك المستعار...">
+                </div>
+                <button class="save-btn" onclick="saveProfileData()">حفظ ودخول</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore-compat.js"></script>
+
+    <script>
+        // إعدادات Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyA-b0bZqlX-BTAcvwYCXE_PVqvNQuGN8Sw",
+            authDomain: "hsuiqn.firebaseapp.com",
+            projectId: "hsuiqn",
+            storageBucket: "hsuiqn.firebasestorage.app",
+            messagingSenderId: "946547783390",
+            appId: "1:946547783390:web:5ce4d63a53c9835e5c344f"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        let myProfile = null;
+
+        auth.onAuthStateChanged(async user => {
+            if (!user) {
+                await auth.signInAnonymously();
+            } else {
+                await checkOrCreateProfile(user.uid);
+                openGlobalChat();
+                listenToOnlineUsers();
+            }
+        });
+
+        async function checkOrCreateProfile(uid) {
+            const userDoc = await db.collection('public_users').doc(uid).get();
+            if (!userDoc.exists) {
+                const randNum = Math.floor(1000 + Math.random() * 9000);
+                const guestName = `زائر_${randNum}`;
+                myProfile = {
+                    uid: uid,
+                    name: guestName,
+                    photo: `https://ui-avatars.com/api/?name=${guestName}&background=random&color=fff`
+                };
+                await db.collection('public_users').doc(uid).set(myProfile);
+            } else {
+                myProfile = userDoc.data();
+            }
+            document.getElementById('my-avatar').src = myProfile.photo;
+            document.getElementById('edit-preview').src = myProfile.photo;
+            document.getElementById('edit-name').value = myProfile.name;
+        }
+
+        function handleImageSelect(e) {
+            const file = e.target.files[0];
+            if (file.size > 500000) return Swal.fire("عذراً", "اختار صورة أصغر من 500 كيلوبايت عشان الشات يفضل سريع", "error");
+            
+            const reader = new FileReader();
+            reader.onload = () => {
+                document.getElementById('edit-preview').src = reader.result;
+                window.tempBase64 = reader.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function saveProfileData() {
+            const name = document.getElementById('edit-name').value.trim();
+            if(!name) return Swal.fire("تنبيه", "اكتب اسمك الأول يا نجم", "warning");
+
+            const updates = { name: name };
+            if(window.tempBase64) updates.photo = window.tempBase64;
+            
+            await db.collection('public_users').doc(auth.currentUser.uid).update(updates);
+            myProfile.name = name;
+            if(window.tempBase64) myProfile.photo = window.tempBase64;
+            
+            document.getElementById('my-avatar').src = myProfile.photo;
+            switchScreen('chat-view');
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('msg-input');
+            const text = input.value.trim();
+            if(!text && !window.pendingImage) return;
+            input.value = '';
+
+            await db.collection('global_chat').add({
+                senderId: myProfile.uid,
+                senderName: myProfile.name,
+                senderPhoto: myProfile.photo,
+                text: text,
+                image: window.pendingImage || null,
+                time: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            window.pendingImage = null;
+        }
+
+        let chatListener = null;
+        function openGlobalChat() {
+            const msgWindow = document.getElementById('messages-window');
+            msgWindow.innerHTML = '';
+
+            if(chatListener) chatListener();
+
+            chatListener = db.collection('global_chat').orderBy('time', 'asc').limitToLast(40)
+              .onSnapshot(snap => {
+                  msgWindow.innerHTML = '';
+                  snap.forEach(doc => {
+                      const m = doc.data();
+                      const side = m.senderId === auth.currentUser.uid ? 'me' : 'them';
+                      appendBubble(m.text, side, m.senderName, m.senderPhoto, m.image);
+                  });
+              });
+        }
+
+        function triggerUpload() {
+            const input = document.createElement('input');
+            input.type = 'file'; input.accept = 'image/*';
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = () => {
+                    window.pendingImage = reader.result;
+                    sendMessage();
+                };
+                reader.readAsDataURL(file);
+            };
+            input.click();
+        }
+
+        function appendBubble(text, side, name, avatar, imgData = null) {
+            const msgWindow = document.getElementById('messages-window');
+            const wrap = document.createElement('div');
+            wrap.className = `msg-row ${side}`;
+            
+            wrap.innerHTML = `
+                <img class="chat-bubble-avatar" src="${avatar || 'https://ui-avatars.com/api/?name=U'}">
+                <div class="bubble-content">
+                    <span class="sender-title-name">${name}</span>
+                    <div class="bubble ${side}">
+                        ${imgData ? `<img src="${imgData}" class="chat-shared-img">` : ''}
+                        ${text ? `<p>${text}</p>` : ''}
+                    </div>
+                </div>
+            `;
+            msgWindow.appendChild(wrap);
+            msgWindow.scrollTop = msgWindow.scrollHeight;
+        }
+
+        function listenToOnlineUsers() {
+            setInterval(() => {
+                const fakeOnline = Math.floor(15 + Math.random() * 10);
+                document.getElementById('online-count').innerText = `نشط الآن: ${fakeOnline} من الأعضاء`;
+            }, 5000);
+        }
+
+        document.getElementById('msg-input').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        function switchScreen(id) {
+            document.getElementById('profile-screen').style.display = (id === 'profile-screen') ? 'flex' : 'none';
+        }
+    </script>
+</body>
+</html>
